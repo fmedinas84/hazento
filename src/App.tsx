@@ -90,13 +90,14 @@ const pagePaths: Record<Page, string> = {
   prestations: '/prestaciones', activities: '/actividades', payments: '/pagos', services: '/servicios', settings: '/configuracion',
 }
 
-function pageFromLocation(): Page {
-  const entry = Object.entries(pagePaths).find(([, path]) => path === window.location.pathname)
-  return (entry?.[0] as Page | undefined) || 'dashboard'
+function pageFromLocation(): Page | null {
+  const pathname = window.location.pathname.replace(/\/+$/, '') || '/'
+  const entry = Object.entries(pagePaths).find(([, path]) => path === pathname)
+  return pathname === '/' ? 'dashboard' : (entry?.[0] as Page | undefined) ?? null
 }
 
 function useAppRoute() {
-  const [page, setPage] = useState<Page>(pageFromLocation)
+  const [page, setPage] = useState(pageFromLocation)
   useEffect(() => {
     const onPopState = () => setPage(pageFromLocation())
     window.addEventListener('popstate', onPopState)
@@ -433,9 +434,9 @@ function OpportunitiesPage({ labels, go, onCreate, onCreatePrestation }: { label
 
 function OpportunityDetail({ labels, go, onCreate }: { labels: typeof verticalLabels[Vertical]; go:Navigate; onCreate:(type?:string,accountId?:string)=>void }) {
   const store=useRepositories(); const [won,setWon]=useState(false); const [editing,setEditing]=useState(false)
-  const id=new URLSearchParams(window.location.search).get('id')||store.opportunities[0]?.id
-  const opportunity=store.opportunities.find(item=>item.id===id)||store.opportunities[0]
-  if(!opportunity)return <EmptyState title="Sin oportunidades" body="Crea una oportunidad para comenzar el seguimiento." action="Nueva oportunidad" onAction={()=>onCreate('Nueva oportunidad')}/>
+  const id = new URLSearchParams(window.location.search).get('id')
+  const opportunity = store.opportunities.find(item => item.id === id)
+  if (!opportunity) return <EmptyState title="Oportunidad no encontrada" body="Revisa el enlace o vuelve al listado." action="Volver a oportunidades" onAction={() => go('opportunities')}/>
   const status = opportunity.status || 'Abierta'
   const personLabel = opportunityPersonLabel(labels)
   const account = store.accounts.find(item => item.id === opportunity.accountId)
@@ -698,7 +699,7 @@ function App() {
     <aside className="sidebar" id="primary-navigation"><div className="brand"><span className="brand-mark"><img src="/images/hazento-isotype.png" alt="" /></span>{!collapsed&&<b>Hazento</b>}<button className="desktop-sidebar-toggle" aria-label={collapsed?'Expandir navegación':'Colapsar navegación'} onClick={()=>setCollapsed(!collapsed)}><Menu size={18}/></button><button className="sidebar-mobile-close" aria-label="Cerrar navegación" onClick={()=>setMobileOpen(false)}><X size={20}/></button></div><nav>{nav.map(([id,label,Icon])=><button title={label} className={page===id||(id==='accounts'&&page==='account')||(id==='opportunities'&&page==='opportunity')||(id==='work'&&page==='engagement')?'active':''} onClick={()=>{go(id);setMobileOpen(false);setProfileMenu(false)}} key={id}><Icon size={19}/>{!collapsed&&<span>{label}</span>}{!collapsed&&page===id&&<i/>}</button>)}</nav>{!collapsed&&<div className="sidebar-assistant"><span><Zap size={16}/>Hazento te ayuda</span><p>{assistantCount ? <>Tienes <b>{assistantCount} pendientes</b> derivados de cobros y actividades.</> : <>Tu operación está <b>al día</b>.</>}</p><button onClick={()=>{go('dashboard');setMobileOpen(false)}}>Revisar resumen</button></div>}<div className="profile-menu-wrap"><button className="profile-mini" aria-haspopup="menu" aria-expanded={profileMenu} onClick={()=>setProfileMenu(open=>!open)}><span>{profileInitials}</span>{!collapsed&&<div><b>{profileName}</b><small>{store.profile.email}</small></div>}{!collapsed&&<ChevronDown className={profileMenu?'open':''} size={15}/>}</button>{profileMenu&&dataSource==='supabase'&&<div className="profile-menu" role="menu"><button role="menuitem" onClick={async()=>{setProfileMenu(false);try{await store.signOut()}catch{notify('No pudimos cerrar la sesión')}}}><LogOut size={16}/>Cerrar sesión</button></div>}</div></aside>
     {mobileOpen&&<button className="sidebar-overlay" aria-label="Cerrar navegación" onClick={()=>setMobileOpen(false)}/>}
     <div className="app-main"><header className="topbar"><button aria-label="Abrir navegación" aria-expanded={mobileOpen} aria-controls="primary-navigation" className="mobile-menu" onClick={()=>{setCollapsed(false);setMobileOpen(true)}}><Menu size={20}/></button><button className="global-search" aria-label="Buscar en Hazento" onClick={()=>setSearchOpen(true)} disabled={loading}><Search size={18}/><span>Buscar en Hazento...</span><kbd>⌘ K</kbd></button><div className="top-actions">{loading?<div className="topbar-loading" aria-hidden="true"><span className="skeleton-bone"/><span className="skeleton-bone"/></div>:<><button className="workspace-name" onClick={()=>go('settings')}><span className="workspace-dot">{workspaceInitials}</span><div><small>Workspace</small><b>{store.workspace.name}</b></div><ChevronDown size={15}/></button><div className="create-wrap"><button className="primary-btn" disabled={loading || failed} onClick={()=>setCreateMenu(!createMenu)}><Plus size={18}/>Crear<ChevronDown size={14}/></button>{createMenu&&<div className="create-menu">{createOptions.map(([x,Icon])=><button onClick={()=>openCreate(x)} key={x}><Icon size={17}/>{x}</button>)}</div>}</div></>}</div></header><main className="content" aria-label={String(title)}>
-      {loading?<PageLoadingSkeleton page={page}/>:failed?<RepositoryLoadError message={store.repositoryError} onRetry={store.retryRepository}/>:<>
+      {!page ? <EmptyState title="Página no encontrada" body="Revisa la dirección o vuelve al inicio." action="Volver al inicio" onAction={() => go('dashboard')}/> : loading?<PageLoadingSkeleton page={page}/>:failed?<RepositoryLoadError message={store.repositoryError} onRetry={store.retryRepository}/>:<>
       {page==='dashboard'&&<Dashboard labels={labels} go={go} onCreatePrestation={openDashboardPrestation}/>}
       {page==='accounts'&&<PeopleAccountsPage labels={labels} go={go} onCreate={()=>openCreate(newAccountLabel(labels))}/>}
       {page==='account'&&<Account360View labels={labels} go={go} onCreate={openCreate}/>}
