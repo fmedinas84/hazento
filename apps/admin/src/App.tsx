@@ -171,12 +171,34 @@ const nav = [
   { id: 'system' as const, label: 'Sistema', icon: Settings },
 ]
 
+function adminRoute() {
+  const query = new URLSearchParams(window.location.search)
+  const page = nav.find(item => item.id === query.get('page'))?.id ?? 'dashboard'
+  const filter = query.get('filter')
+  const attentionFilter: AttentionFilter | null = page === 'users' && (filter === 'inactive' || filter === 'no_clients') ? filter : null
+  return { page, attentionFilter }
+}
+
 function AdminShell({ session }: { session: AdminSession }) {
-  const [page, setPage] = useState<Page>('dashboard')
-  const [attentionFilter, setAttentionFilter] = useState<AttentionFilter | null>(null)
+  const [{page, attentionFilter}, setRoute] = useState(adminRoute)
   const [selectedUser, setSelectedUser] = useState<UserSummary | null>(null)
   const title = nav.find((item) => item.id === page)?.label ?? 'Dashboard'
-  const navigate = (target: Page, filter: AttentionFilter | null = null) => { setAttentionFilter(filter); setPage(target) }
+  useEffect(() => {
+    const restore = () => { setSelectedUser(null); setRoute(adminRoute()) }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
+  const navigate = (target: Page, filter: AttentionFilter | null = null) => {
+    if (target === page && filter === attentionFilter) return
+    const url = new URL(window.location.href)
+    if (target === 'dashboard') url.searchParams.delete('page')
+    else url.searchParams.set('page', target)
+    if (filter) url.searchParams.set('filter', filter)
+    else url.searchParams.delete('filter')
+    window.history.pushState(null, '', url)
+    setSelectedUser(null)
+    setRoute(adminRoute())
+  }
   return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark"><img src="/images/hazento-isotype.png" alt="" /></div><div><strong>Hazento</strong><span>Administración</span></div></div><nav aria-label="Administración">{nav.map((item) => <button className={page === item.id ? 'active' : ''} onClick={() => navigate(item.id)} key={item.id}><item.icon size={20} /><span>{item.label}</span></button>)}</nav><div className="sidebar-user"><ShieldCheck size={18} /><div><strong>{session.role === 'super_admin' ? 'Super Admin' : 'Soporte'}</strong><span>{session.email}</span></div><button onClick={() => supabase?.auth.signOut()} aria-label="Cerrar sesión"><LogOut size={18} /></button></div></aside><main className="content"><header className="topbar"><h1>{title}</h1><div className="readonly-pill"><ShieldCheck size={16} /> Solo lectura</div></header><div className="page-content">{page === 'dashboard' && <DashboardPage navigate={navigate} />}{page === 'users' && <UserList onOpen={setSelectedUser} attentionFilter={attentionFilter} />}{page === 'subscriptions' && <SubscriptionsPage />}{page === 'system' && <SystemPage />}</div></main>{selectedUser && <UserDetailPanel user={selectedUser} close={() => setSelectedUser(null)} />}</div>
 }
 
